@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:urban_goodz_driver/utils/battery_optimization_prompt.dart';
 import 'package:urban_goodz_driver/controllers/dashboard_controller.dart';
 import 'package:urban_goodz_driver/controllers/driver_auth_controller.dart';
 import 'package:urban_goodz_driver/controllers/business_job_controller.dart';
@@ -144,6 +145,9 @@ Future<void> _goOnline(BuildContext context, DashboardController c) async {
       );
       await prefs.setBool(key, true);
     }
+
+    if (!context.mounted) return;
+    await offerBatteryOptimizationExemption(context);
   }
   if (!context.mounted) return;
   c.toggleOnlineStatus();

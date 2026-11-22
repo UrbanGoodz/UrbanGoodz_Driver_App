@@ -5,6 +5,7 @@ import 'package:urban_goodz_driver/controllers/dedicated_route_controller.dart';
 import 'package:urban_goodz_driver/models/dedicated_route_model.dart';
 import 'package:urban_goodz_driver/screens/dedicated_route_manifest_screen.dart';
 import 'package:urban_goodz_driver/theme/app_theme.dart';
+import 'package:urban_goodz_driver/utils/battery_optimization_prompt.dart';
 
 class DedicatedRouteDetailScreen extends StatefulWidget {
   final int routeId;
@@ -93,7 +94,9 @@ class _DedicatedRouteDetailScreenState extends State<DedicatedRouteDetailScreen>
                 ),
               ),
             Expanded(
-              child: SingleChildScrollView(
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,7 +279,11 @@ class _DedicatedRouteDetailScreenState extends State<DedicatedRouteDetailScreen>
                           ),
                           icon: const Icon(Icons.play_arrow, color: Colors.white),
                           label: const Text('Start Route / Start Loading', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                          onPressed: () => controller.startActiveRoute(route.id),
+                          onPressed: () async {
+                            await offerBatteryOptimizationExemption(context);
+                            if (!context.mounted) return;
+                            controller.startActiveRoute(route.id);
+                          },
                         ),
                       )
                     else if (route.canComplete)
@@ -295,6 +302,7 @@ class _DedicatedRouteDetailScreenState extends State<DedicatedRouteDetailScreen>
                       ),
                   ],
                 ),
+              ),
               ),
             ),
           ],
