@@ -10,11 +10,17 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Keeps location reporting alive with the screen off or another app
-         briefly in front while the driver is online, via a persistent
-         notification. Does not request "always" background location. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
+    <!-- No foreground service in this release (release/no-fgs-v1): Play
+         Console's foreground-service declaration is stuck, so this build
+         ships without it. Location only updates while the app is
+         foregrounded with the screen on. Strip every foreground-service
+         permission and service the app or its libraries pull in, whichever
+         the merged manifest actually contains, so a future declaration-only
+         re-add doesn't need another manifest pass. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" tools:node="remove"/>
     <!-- Barcode/QR scanning on the route manifest screen. Declared optional so
          the app still installs on a device without a camera; the manifest
          screen keeps manual barcode entry as a fallback for damaged labels. -->
@@ -54,6 +60,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- geolocator_android declares this with foregroundServiceType="location"
+             unconditionally; remove it since this release carries no
+             foreground-service declaration. -->
+        <service
+            android:name="com.baseflow.geolocator.GeolocatorLocationService"
+            tools:node="remove"/>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

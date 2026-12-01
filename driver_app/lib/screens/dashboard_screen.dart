@@ -130,10 +130,12 @@ Future<void> _goOnline(BuildContext context, DashboardController c) async {
         builder: (ctx) => AlertDialog(
           title: const Text('Share your location while online'),
           content: const Text(
-            'While you\'re online, Urban Goodz shares your location with '
-            'dispatch so nearby deliveries can be routed to you and the '
-            'admin team can see your route progress. It stops as soon as '
-            'you go offline.',
+            'While you\'re online and the app is open, Urban Goodz shares '
+            'your location with dispatch so nearby deliveries can be '
+            'routed to you and the admin team can see your route '
+            'progress. Keep the screen on during deliveries - location '
+            'stops updating if the app is closed or the screen locks, '
+            'and resumes as soon as you reopen it.',
           ),
           actions: [
             TextButton(
