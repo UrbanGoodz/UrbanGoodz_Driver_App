@@ -4,6 +4,9 @@
          manifest matches the Play Console declaration that this app
          doesn't use advertising ID. -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
+    <!-- Same advertising-ID concern, Privacy Sandbox variant: a newer
+         play-services-measurement-api started declaring this one too. -->
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove"/>
     <!-- Driver availability: the dispatcher can only offer work to a driver
          whose position was reported recently, so foreground location is
          required for the app to function at all. -->

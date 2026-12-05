@@ -43,10 +43,12 @@ class FakeDriverApiService extends DriverApiService {
     ];
   }
 
+  bool forceRouteDetailFailure = false;
+
   @override
   Future<Map<String, dynamic>> getRouteDetail(int routeId) async {
     getRouteDetailCalled = true;
-    if (routeId == 404) {
+    if (routeId == 404 || forceRouteDetailFailure) {
       throw Exception('Network Exception');
     }
     return {
@@ -417,6 +419,74 @@ void main() {
       expect(controller.pendingActions.length, 0);
       expect(controller.needsAttentionCount, 0);
       expect(photoFile.existsSync(), false);
+    });
+
+    test('the offline queue and a needs_attention flag both survive a simulated restart', () async {
+      await controller.fetchRouteDetail(101);
+      controller.isOffline.value = true;
+      fakeApi.rejectDropoffAsMissingProof = true;
+      await controller.recordDeliveryDropoff(101, 'BAR-1002');
+      controller.isOffline.value = false;
+      await controller.syncOfflineActions();
+      expect(controller.needsAttentionCount, 1);
+
+      // Simulate a cold restart: a brand-new controller instance that has to
+      // rebuild its queue purely from persisted SharedPreferences, nothing
+      // carried over in memory.
+      Get.delete<DedicatedRouteController>();
+      final restarted = Get.put(DedicatedRouteController());
+      await Future.delayed(const Duration(milliseconds: 10));
+
+      expect(restarted.pendingActions.length, 1);
+      expect(restarted.needsAttentionCount, 1);
+    });
+
+    test('a queued-but-unsynced dropoff does not revert to the stale cached status after a restart', () async {
+      // Populates dedicated_route_detail_cache_101 with the pre-action
+      // ('pending') status - the only state a restart has to fall back on.
+      await controller.fetchRouteDetail(101);
+      controller.isOffline.value = true;
+
+      final photoFile = File('${Directory.systemTemp.path}/test_restart_photo.jpg')
+        ..writeAsBytesSync([1]);
+      final signatureFile = File('${Directory.systemTemp.path}/test_restart_signature.png')
+        ..writeAsBytesSync([2]);
+      await controller.recordDeliveryDropoff(101, 'BAR-1002', photoFile: photoFile, signatureFile: signatureFile);
+      expect(controller.pendingActions.length, 1);
+
+      // Simulate a cold restart with the network still down: a brand-new
+      // controller instance, queue reloaded from SharedPreferences, and the
+      // route re-fetch falls back to the stale pre-action cache.
+      Get.delete<DedicatedRouteController>();
+      final restarted = Get.put(DedicatedRouteController());
+      await Future.delayed(const Duration(milliseconds: 10));
+      fakeApi.forceRouteDetailFailure = true;
+
+      await restarted.fetchRouteDetail(101);
+      expect(restarted.isOffline.value, true);
+
+      final stop = restarted.stops.firstWhere((s) => s.packages.any((p) => p.barcode == 'BAR-1002'));
+      final pkg = stop.packages.firstWhere((p) => p.barcode == 'BAR-1002');
+      // The old behaviour showed this package reverted to "pending" (the
+      // last confirmed server state) until sync caught up, even though the
+      // driver had already scanned it and the action was sitting queued.
+      expect(pkg.status, 'delivered');
+    });
+
+    test('a queued-but-unsynced route start/complete does not revert to the stale cached status after a restart', () async {
+      await controller.fetchRouteDetail(101); // caches route status 'planned'
+      controller.isOffline.value = true;
+      await controller.startActiveRoute(101);
+      expect(controller.pendingActions.length, 1);
+
+      Get.delete<DedicatedRouteController>();
+      final restarted = Get.put(DedicatedRouteController());
+      await Future.delayed(const Duration(milliseconds: 10));
+      fakeApi.forceRouteDetailFailure = true;
+
+      await restarted.fetchRouteDetail(101);
+      expect(restarted.isOffline.value, true);
+      expect(restarted.currentRoute.value!.status, 'started');
     });
   });
 }

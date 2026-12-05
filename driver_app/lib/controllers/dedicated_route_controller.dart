@@ -391,6 +391,52 @@ class DedicatedRouteController extends GetxController {
     }).toList();
 
     stops.sort((a, b) => a.stopOrder.compareTo(b.stopOrder));
+
+    final routeId = currentRoute.value?.id;
+    if (routeId != null) _reapplyPendingActionsTo(routeId);
+  }
+
+  /// Re-applies every still-queued offline action for [routeId] on top of
+  /// whatever was just parsed, whether that came from a live fetch or (the
+  /// case that matters here) the offline cache after a restart. The cache
+  /// was only ever written from a successful server fetch, so it reflects
+  /// whatever the route looked like *before* any action that is still
+  /// sitting unsynced in the queue. Without this, a restart while an action
+  /// hasn't synced yet shows the route one step behind what the driver
+  /// actually did - a completed drop-off reverts to "arrived", a started
+  /// route reverts to "assigned" - until sync catches up.
+  void _reapplyPendingActionsTo(int routeId) {
+    for (final action in pendingActions) {
+      final data = action['data'] as Map<String, dynamic>;
+      if (jsonInt(data['route_id']) != routeId) continue;
+      switch (action['type']) {
+        case 'pickup':
+          _updatePackageStatusLocally(data['barcode'] as String, 'picked_up');
+          break;
+        case 'dropoff':
+          _updatePackageStatusLocally(data['barcode'] as String, 'delivered');
+          break;
+        case 'exception':
+          _updatePackageStatusLocally(
+            data['barcode'] as String,
+            'failed',
+            data['reason'] as String?,
+          );
+          break;
+        case 'start':
+          currentRoute.value = DedicatedRouteModel.fromJson({
+            ...currentRoute.value!.toJson(),
+            'status': 'started',
+          });
+          break;
+        case 'complete':
+          currentRoute.value = DedicatedRouteModel.fromJson({
+            ...currentRoute.value!.toJson(),
+            'status': 'completed',
+          });
+          break;
+      }
+    }
   }
 
   // ---------- Route Resequencing & Lifecycle ----------
