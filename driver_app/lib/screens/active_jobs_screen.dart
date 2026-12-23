@@ -171,7 +171,7 @@ class _JobCard extends StatelessWidget {
         return AppTheme.primary;
       case 'driver_accepted':
       case 'driver_en_route':
-        return AppTheme.accent;
+        return AppTheme.accentOnLight;
       case 'picked_up':
       case 'in_transit':
         return AppTheme.primary;
@@ -306,7 +306,7 @@ class _JobCard extends StatelessWidget {
                 Icon(
                   Icons.flag,
                   size: 16,
-                  color: AppTheme.accent.withAlpha(180),
+                  color: AppTheme.accentOnLight,
                 ),
                 const SizedBox(width: 4),
                 Expanded(

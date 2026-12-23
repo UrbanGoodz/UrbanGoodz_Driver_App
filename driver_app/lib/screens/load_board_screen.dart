@@ -310,7 +310,7 @@ class _LoadCard extends StatelessWidget {
           const SizedBox(height: 4),
           Row(
             children: [
-              Icon(Icons.flag, size: 16, color: AppTheme.accent.withAlpha(180)),
+              Icon(Icons.flag, size: 16, color: AppTheme.accentOnLight),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(

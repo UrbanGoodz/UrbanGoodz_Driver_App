@@ -616,7 +616,7 @@ class _BusinessJobDetailScreenState extends State<BusinessJobDetailScreen> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 16, color: AppTheme.accent.withAlpha(180)),
+        Icon(icon, size: 16, color: AppTheme.accentOnLight),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
@@ -650,10 +650,10 @@ class _BusinessJobDetailScreenState extends State<BusinessJobDetailScreen> {
         return AppTheme.primary;
       case 'driver_accepted':
       case 'driver_en_route':
-        return AppTheme.accent;
+        return AppTheme.accentOnLight;
       case 'picked_up':
       case 'in_transit':
-        return AppTheme.accent;
+        return AppTheme.accentOnLight;
       case 'delivered':
         return AppTheme.primary;
       case 'delayed':

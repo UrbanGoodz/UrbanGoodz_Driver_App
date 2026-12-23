@@ -14,7 +14,6 @@ class EarningsScreen extends StatefulWidget {
 class _EarningsScreenState extends State<EarningsScreen> {
   final EarningsController controller = Get.put(EarningsController());
 
-  final List<String> _periods = ['daily', 'weekly', 'monthly'];
 
   @override
   Widget build(BuildContext context) {
@@ -38,35 +37,6 @@ class _EarningsScreenState extends State<EarningsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: _periods
-                    .map(
-                      (p) => Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: ChoiceChip(
-                            label: Text(
-                              p[0].toUpperCase() + p.substring(1),
-                              style: TextStyle(
-                                color: controller.selectedPeriod.value == p
-                                    ? AppTheme.white
-                                    : AppTheme.dark,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                            ),
-                            selected: controller.selectedPeriod.value == p,
-                            onSelected: (_) => controller.changePeriod(p),
-                            selectedColor: AppTheme.primary,
-                            backgroundColor: AppTheme.beige,
-                            side: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-              const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(
@@ -99,7 +69,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                       value:
                           '\$${controller.totalBonuses.value.toStringAsFixed(2)}',
                       icon: Icons.card_giftcard,
-                      color: AppTheme.accent,
+                      color: AppTheme.accentOnLight,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -109,7 +79,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                       value:
                           '${controller.totalMileage.value.toStringAsFixed(1)} mi',
                       icon: Icons.speed,
-                      color: AppTheme.accent,
+                      color: AppTheme.accentOnLight,
                     ),
                   ),
                 ],
@@ -172,8 +142,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
               ),
               const SizedBox(height: 12),
               Container(
-                height: 140,
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppTheme.white,
                   borderRadius: BorderRadius.circular(12),
@@ -185,131 +154,43 @@ class _EarningsScreenState extends State<EarningsScreen> {
                   ],
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      '7-Day Trend',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: List.generate(7, (i) {
-                          final heights = [0.5, 0.7, 0.55, 0.8, 0.65, 0.9, 0.6];
-                          return Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 3,
-                              ),
-                              child: Container(
-                                height: 80 * heights[i],
-                                decoration: BoxDecoration(
-                                  color: AppTheme.primary.withAlpha(180),
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(4),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
-                      ),
-                    ),
+                    _BreakdownRow('Today', controller.todayEarnings.value),
+                    const Divider(height: 1),
+                    _BreakdownRow('This week', controller.thisWeekEarnings.value),
+                    const Divider(height: 1),
+                    _BreakdownRow('This month', controller.thisMonthEarnings.value),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
               Text(
-                'Recent Transactions',
+                'Recent Payouts',
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 12),
-              ...controller.dailyEarnings
-                  .take(8)
-                  .map(
-                    (e) => Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppTheme.white,
-                        borderRadius: BorderRadius.circular(10),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppTheme.dark.withAlpha(10),
-                            blurRadius: 4,
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: AppTheme.primary.withAlpha(30),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.receipt,
-                              color: AppTheme.primary,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  (e['source'] ?? '').toString(),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  (e['date'] ?? '').toString(),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.dark.withAlpha(120),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                '\$${jsonDouble(e['amount']).toStringAsFixed(2)}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                ),
-                              ),
-                              if (jsonDouble(e['tips']) > 0)
-                                Text(
-                                  '+\$${jsonDouble(e['tips']).toStringAsFixed(2)} tip',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppTheme.primary,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
+              if (controller.recentPayouts.isEmpty)
+                Text(
+                  'No payouts yet.',
+                  style: TextStyle(color: AppTheme.dark.withAlpha(170)),
+                ),
+              ...controller.recentPayouts.take(8).map(
+                (payout) => Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: const Icon(Icons.payments, color: AppTheme.primary),
+                    title: Text(
+                      '\$${jsonDouble(payout['amount']).toStringAsFixed(2)}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      (payout['created_at'] ?? '').toString().split('T').first,
                     ),
                   ),
+                ),
+              ),
             ],
           ),
         );
@@ -359,6 +240,30 @@ class _SummaryCard extends StatelessWidget {
           Text(
             title,
             style: TextStyle(fontSize: 12, color: AppTheme.dark.withAlpha(150)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BreakdownRow extends StatelessWidget {
+  final String label;
+  final double amount;
+
+  const _BreakdownRow(this.label, this.amount);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label),
+          Text(
+            '\$${amount.toStringAsFixed(2)}',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
           ),
         ],
       ),

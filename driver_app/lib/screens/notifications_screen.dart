@@ -116,7 +116,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   width: 8,
                   height: 8,
                   decoration: const BoxDecoration(
-                    color: AppTheme.accent,
+                    color: AppTheme.accentOnLight,
                     shape: BoxShape.circle,
                   ),
                 ),

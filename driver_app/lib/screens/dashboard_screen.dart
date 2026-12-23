@@ -328,7 +328,7 @@ class _DashboardBody extends StatelessWidget {
                     title: 'Active Jobs',
                     value: '${jobsCtl.jobs.length}',
                     icon: Icons.work,
-                    color: AppTheme.accent,
+                    color: AppTheme.accentOnLight,
                   ),
                 ],
               ),
@@ -539,7 +539,7 @@ class _DashboardBody extends StatelessWidget {
                   _QuickAction(
                     icon: Icons.account_balance_wallet,
                     label: 'Earnings',
-                    color: AppTheme.accent,
+                    color: AppTheme.accentOnLight,
                     onTap: () => Get.to(() => const EarningsScreen()),
                   ),
                   _QuickAction(
@@ -551,7 +551,7 @@ class _DashboardBody extends StatelessWidget {
                   _QuickAction(
                     icon: Icons.person,
                     label: 'Profile',
-                    color: AppTheme.accent,
+                    color: AppTheme.accentOnLight,
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
@@ -575,7 +575,7 @@ class _DashboardBody extends StatelessWidget {
                   _QuickAction(
                     icon: Icons.star_outline,
                     label: 'Opportunities',
-                    color: AppTheme.accent,
+                    color: AppTheme.accentOnLight,
                     onTap: () => Get.to(() => const OpportunitiesScreen()),
                   ),
                   _QuickAction(
@@ -587,7 +587,7 @@ class _DashboardBody extends StatelessWidget {
                   _QuickAction(
                     icon: Icons.history,
                     label: 'Payouts',
-                    color: AppTheme.accent,
+                    color: AppTheme.accentOnLight,
                     onTap: () => Get.to(() => const PayoutHistoryScreen()),
                   ),
                 ],
@@ -658,10 +658,10 @@ class _JobCard extends StatelessWidget {
         return AppTheme.primary;
       case 'driver_accepted':
       case 'driver_en_route':
-        return AppTheme.accent;
+        return AppTheme.accentOnLight;
       case 'picked_up':
       case 'in_transit':
-        return AppTheme.accent;
+        return AppTheme.accentOnLight;
       case 'delivered':
         return AppTheme.primary;
       case 'delayed':
@@ -1081,7 +1081,7 @@ class _ProfilePlaceholder extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8.0),
       child: Row(
         children: [
-          Icon(icon, color: AppTheme.accent, size: 20),
+          Icon(icon, color: AppTheme.accentOnLight, size: 20),
           const SizedBox(width: 12),
           Text(
             '$label: ',

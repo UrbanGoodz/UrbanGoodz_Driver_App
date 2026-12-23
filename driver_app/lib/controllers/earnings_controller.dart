@@ -15,16 +15,9 @@ class EarningsController extends GetxController {
   var totalBonuses = 0.0.obs;
   var totalMileage = 0.0.obs;
   var projectedWeeklyEarnings = 0.0.obs;
-  var dailyEarnings = <Map<String, dynamic>>[].obs;
-  var selectedPeriod = 'week'.obs;
   var recentPayouts = <Map<String, dynamic>>[].obs;
   var isLoading = true.obs;
   var errorMessage = ''.obs;
-
-  void changePeriod(String period) {
-    selectedPeriod.value = period;
-    fetchEarnings();
-  }
 
   @override
   void onInit() {

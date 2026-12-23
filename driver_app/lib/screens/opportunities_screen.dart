@@ -160,9 +160,9 @@ class _OpportunityCard extends StatelessWidget {
       case 'surge':
         return Colors.orange;
       case 'referral':
-        return AppTheme.accent;
+        return AppTheme.accentOnLight;
       case 'training':
-        return AppTheme.accent;
+        return AppTheme.accentOnLight;
       default:
         return AppTheme.primary;
     }
@@ -175,7 +175,7 @@ class _OpportunityCard extends StatelessWidget {
       case 'active':
         return AppTheme.primary;
       case 'claimed':
-        return AppTheme.accent;
+        return AppTheme.accentOnLight;
       case 'completed':
         return AppTheme.dark;
       default:
