@@ -69,9 +69,17 @@ class GeolocatorLocationProvider implements LocationProvider {
   @override
   Stream<DriverPosition> positionStream({int distanceFilterMeters = 25}) {
     return Geolocator.getPositionStream(
-      locationSettings: LocationSettings(
+      locationSettings: AndroidSettings(
         accuracy: LocationAccuracy.high,
         distanceFilter: distanceFilterMeters,
+        // A pure distance filter sends nothing while the driver is stopped
+        // (loading at a pickup, waiting at a light), so this also caps the
+        // interval between fixes regardless of movement.
+        intervalDuration: const Duration(seconds: 20),
+        // No foregroundNotificationConfig in this release: that requires a
+        // foreground-service declaration that's currently stuck in Play
+        // Console. Updates only arrive while the app is in the foreground
+        // with the screen on until that's back (see release/no-fgs-v1).
       ),
     ).map(_toDriverPosition);
   }

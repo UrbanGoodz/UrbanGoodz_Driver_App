@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:urban_goodz_driver/controllers/dedicated_route_controller.dart';
+import 'package:urban_goodz_driver/models/dedicated_route_model.dart';
 import 'package:urban_goodz_driver/screens/dedicated_route_manifest_screen.dart';
 import 'package:urban_goodz_driver/theme/app_theme.dart';
+import 'package:urban_goodz_driver/utils/battery_optimization_prompt.dart';
 
 class DedicatedRouteDetailScreen extends StatefulWidget {
   final int routeId;
@@ -20,7 +23,15 @@ class _DedicatedRouteDetailScreenState extends State<DedicatedRouteDetailScreen>
   @override
   void initState() {
     super.initState();
-    controller.fetchRouteDetail(widget.routeId);
+    // fetchRouteDetail's first line is a reactive write (isLoading.value =
+    // true); firing it synchronously from initState lands mid-build, so the
+    // Obx listener's rebuild throws "setState() called during build" before
+    // the try block is even entered - the finally that resets isLoading
+    // never runs, and the screen spins forever without ever sending the
+    // request. Deferring to the next frame avoids the race.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.fetchRouteDetail(widget.routeId);
+    });
   }
 
   @override
@@ -83,7 +94,9 @@ class _DedicatedRouteDetailScreenState extends State<DedicatedRouteDetailScreen>
                 ),
               ),
             Expanded(
-              child: SingleChildScrollView(
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -226,6 +239,19 @@ class _DedicatedRouteDetailScreenState extends State<DedicatedRouteDetailScreen>
                         Expanded(
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.green.shade700,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                            icon: const Icon(Icons.navigation, color: Colors.white),
+                            label: const Text('Navigate', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                            onPressed: () => _openNavigation(route),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.blue.shade700,
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -253,7 +279,11 @@ class _DedicatedRouteDetailScreenState extends State<DedicatedRouteDetailScreen>
                           ),
                           icon: const Icon(Icons.play_arrow, color: Colors.white),
                           label: const Text('Start Route / Start Loading', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                          onPressed: () => controller.startActiveRoute(route.id),
+                          onPressed: () async {
+                            await offerBatteryOptimizationExemption(context);
+                            if (!context.mounted) return;
+                            controller.startActiveRoute(route.id);
+                          },
                         ),
                       )
                     else if (route.canComplete)
@@ -273,11 +303,38 @@ class _DedicatedRouteDetailScreenState extends State<DedicatedRouteDetailScreen>
                   ],
                 ),
               ),
+              ),
             ),
           ],
         );
       }),
     );
+  }
+
+  /// Opens Google Maps multi-stop directions covering the next pending
+  /// stops, via GET .../routes/{id}/map's `next_trip.url` (origin is left
+  /// out so Maps starts from wherever the driver actually is). The
+  /// controller refreshes this link after every delivery, so it always
+  /// covers what's still left rather than what was true when the screen
+  /// first loaded.
+  Future<void> _openNavigation(DedicatedRouteModel route) async {
+    await controller.fetchRouteMap(route.id);
+    final tripUrl = controller.nextTripUrl.value;
+
+    if (tripUrl == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No remaining stops to navigate to.')),
+      );
+      return;
+    }
+
+    if (!await launchUrl(Uri.parse(tripUrl), mode: LaunchMode.externalApplication)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open navigation.')),
+      );
+    }
   }
 
   Widget _buildStatRow(IconData icon, String title, String value) {
@@ -286,13 +343,15 @@ class _DedicatedRouteDetailScreenState extends State<DedicatedRouteDetailScreen>
       children: [
         Icon(icon, size: 20, color: AppTheme.primary),
         const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: TextStyle(color: Colors.grey.shade600, fontSize: 12, fontWeight: FontWeight.w500)),
-            const SizedBox(height: 2),
-            Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-          ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: TextStyle(color: Colors.grey.shade600, fontSize: 12, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 2),
+              Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            ],
+          ),
         ),
       ],
     );

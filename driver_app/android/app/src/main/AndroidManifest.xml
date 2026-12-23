@@ -1,10 +1,29 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- firebase-analytics pulls this in transitively; strip it so the
+         manifest matches the Play Console declaration that this app
+         doesn't use advertising ID. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
+    <!-- Same advertising-ID concern, Privacy Sandbox variant: a newer
+         play-services-measurement-api started declaring this one too. -->
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove"/>
     <!-- Driver availability: the dispatcher can only offer work to a driver
          whose position was reported recently, so foreground location is
          required for the app to function at all. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- No foreground service in this release (release/no-fgs-v1): Play
+         Console's foreground-service declaration is stuck, so this build
+         ships without it. Location only updates while the app is
+         foregrounded with the screen on. Strip every foreground-service
+         permission and service the app or its libraries pull in, whichever
+         the merged manifest actually contains, so a future declaration-only
+         re-add doesn't need another manifest pass. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" tools:node="remove"/>
     <!-- Barcode/QR scanning on the route manifest screen. Declared optional so
          the app still installs on a device without a camera; the manifest
          screen keeps manual barcode entry as a fallback for damaged labels. -->
@@ -44,6 +63,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- geolocator_android declares this with foregroundServiceType="location"
+             unconditionally; remove it since this release carries no
+             foreground-service declaration. -->
+        <service
+            android:name="com.baseflow.geolocator.GeolocatorLocationService"
+            tools:node="remove"/>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

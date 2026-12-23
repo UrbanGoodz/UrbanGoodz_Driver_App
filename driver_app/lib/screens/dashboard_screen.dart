@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:urban_goodz_driver/utils/battery_optimization_prompt.dart';
 import 'package:urban_goodz_driver/controllers/dashboard_controller.dart';
 import 'package:urban_goodz_driver/controllers/driver_auth_controller.dart';
 import 'package:urban_goodz_driver/controllers/business_job_controller.dart';
@@ -18,6 +20,8 @@ import 'package:urban_goodz_driver/screens/payout_history_screen.dart';
 import 'package:urban_goodz_driver/screens/route_details_screen.dart';
 import 'package:urban_goodz_driver/screens/vehicle_requirements_screen.dart';
 import 'package:urban_goodz_driver/screens/dedicated_route_list_screen.dart';
+import 'package:urban_goodz_driver/controllers/dedicated_route_controller.dart';
+import 'package:urban_goodz_driver/screens/offline_actions_review_screen.dart';
 import 'package:urban_goodz_driver/screens/driver_ai_assistant_screen.dart';
 import 'package:urban_goodz_driver/models/business_job_model.dart';
 import 'package:urban_goodz_driver/screens/marketplace_orders_screen.dart';
@@ -35,6 +39,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final DispatchNotificationController dispatchCtl = Get.put(
     DispatchNotificationController(),
   );
+  final DedicatedRouteController routesCtl = Get.put(
+    DedicatedRouteController(),
+  );
   int _currentIndex = 0;
 
   final List<Widget> _screens = const [
@@ -48,8 +55,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    jobsCtl.fetchJobs();
-    dispatchCtl.load();
+    // Each of these methods' first line is a reactive write (an isLoading-
+    // style flag). Calling them synchronously here lands mid-build, and the
+    // resulting Obx rebuild throws "setState() called during build" before
+    // the method's own try/finally is ever entered - so the fetch silently
+    // never happens and whatever flag it would have reset (e.g. isOffline)
+    // is left stuck at its previous value. Deferring to the next frame
+    // avoids the race. See DedicatedRouteDetailScreen.initState for the
+    // same fix with a fuller explanation.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      jobsCtl.fetchJobs();
+      dispatchCtl.load();
+      routesCtl.fetchAssignedRoutes();
+    });
 
     // Availability failures are surfaced here rather than from the controller,
     // which keeps the controller headless-testable.
@@ -97,6 +115,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
   }
+}
+
+/// Shown once, before the OS permission dialog, so the driver sees a plain-
+/// language reason before Android's generic prompt rather than instead of it.
+Future<void> _goOnline(BuildContext context, DashboardController c) async {
+  if (c.driverStatus.value != 'online') {
+    final prefs = await SharedPreferences.getInstance();
+    const key = 'location_rationale_shown';
+    if (prefs.getBool(key) != true) {
+      if (!context.mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Share your location while online'),
+          content: const Text(
+            'While you\'re online and the app is open, Urban Goodz shares '
+            'your location with dispatch so nearby deliveries can be '
+            'routed to you and the admin team can see your route '
+            'progress. Keep the screen on during deliveries - location '
+            'stops updating if the app is closed or the screen locks, '
+            'and resumes as soon as you reopen it.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Got it'),
+            ),
+          ],
+        ),
+      );
+      await prefs.setBool(key, true);
+    }
+
+    if (!context.mounted) return;
+    await offerBatteryOptimizationExemption(context);
+  }
+  if (!context.mounted) return;
+  c.toggleOnlineStatus();
 }
 
 class _DashboardBody extends StatelessWidget {
@@ -148,7 +204,7 @@ class _DashboardBody extends StatelessWidget {
                       value: c.driverStatus.value == 'online',
                       onChanged: c.isTogglingStatus.value
                           ? null
-                          : (_) => c.toggleOnlineStatus(),
+                          : (_) => _goOnline(context, c),
                       activeThumbColor: AppTheme.white,
                       activeTrackColor: AppTheme.accent,
                     ),
@@ -211,6 +267,7 @@ class _DashboardBody extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const _ActionNeededBanner(),
               Row(
                 children: [
                   CircleAvatar(
@@ -271,7 +328,7 @@ class _DashboardBody extends StatelessWidget {
                     title: 'Active Jobs',
                     value: '${jobsCtl.jobs.length}',
                     icon: Icons.work,
-                    color: AppTheme.accent,
+                    color: AppTheme.accentOnLight,
                   ),
                 ],
               ),
@@ -457,6 +514,22 @@ class _DashboardBody extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  Builder(
+                    builder: (context) {
+                      final routesCtl = Get.find<DedicatedRouteController>();
+                      return Obx(
+                        () => _QuickAction(
+                          icon: Icons.local_shipping,
+                          label: 'My Routes',
+                          color: AppTheme.primary,
+                          showBadge: routesCtl.assignedRoutes.any(
+                            (r) => r.canStart,
+                          ),
+                          onTap: () => Get.to(() => const DedicatedRouteListScreen()),
+                        ),
+                      );
+                    },
+                  ),
                   _QuickAction(
                     icon: Icons.search,
                     label: 'Find Jobs',
@@ -466,7 +539,7 @@ class _DashboardBody extends StatelessWidget {
                   _QuickAction(
                     icon: Icons.account_balance_wallet,
                     label: 'Earnings',
-                    color: AppTheme.accent,
+                    color: AppTheme.accentOnLight,
                     onTap: () => Get.to(() => const EarningsScreen()),
                   ),
                   _QuickAction(
@@ -478,7 +551,7 @@ class _DashboardBody extends StatelessWidget {
                   _QuickAction(
                     icon: Icons.person,
                     label: 'Profile',
-                    color: AppTheme.accent,
+                    color: AppTheme.accentOnLight,
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
@@ -502,7 +575,7 @@ class _DashboardBody extends StatelessWidget {
                   _QuickAction(
                     icon: Icons.star_outline,
                     label: 'Opportunities',
-                    color: AppTheme.accent,
+                    color: AppTheme.accentOnLight,
                     onTap: () => Get.to(() => const OpportunitiesScreen()),
                   ),
                   _QuickAction(
@@ -514,25 +587,60 @@ class _DashboardBody extends StatelessWidget {
                   _QuickAction(
                     icon: Icons.history,
                     label: 'Payouts',
-                    color: AppTheme.accent,
+                    color: AppTheme.accentOnLight,
                     onTap: () => Get.to(() => const PayoutHistoryScreen()),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  _QuickAction(
-                    icon: Icons.local_shipping,
-                    label: 'Dedicated',
-                    color: AppTheme.primary,
-                    onTap: () => Get.to(() => const DedicatedRouteListScreen()),
                   ),
                 ],
               ),
               const SizedBox(height: 20),
             ],
+          ),
+        ),
+      );
+    });
+  }
+}
+
+/// Persistent, hard-to-miss banner for queued actions the server rejected
+/// outright (e.g. a drop-off missing required proof). It sits at the top of
+/// the Dashboard — not just the route screens — because a driver may never
+/// go back to the route that produced the rejection otherwise, and a
+/// silently-dropped rejection used to leave a package looking synced that
+/// was never actually delivered.
+class _ActionNeededBanner extends StatelessWidget {
+  const _ActionNeededBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final routesCtl = Get.find<DedicatedRouteController>();
+    return Obx(() {
+      final count = routesCtl.needsAttentionCount;
+      if (count == 0) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: GestureDetector(
+          onTap: () => Get.to(() => const OfflineActionsReviewScreen()),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.red.withAlpha(25),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.red, width: 1.5),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error, color: Colors.red),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '$count action${count == 1 ? '' : 's'} couldn\'t be sent. Tap to review.',
+                    style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: Colors.red),
+              ],
+            ),
           ),
         ),
       );
@@ -550,10 +658,10 @@ class _JobCard extends StatelessWidget {
         return AppTheme.primary;
       case 'driver_accepted':
       case 'driver_en_route':
-        return AppTheme.accent;
+        return AppTheme.accentOnLight;
       case 'picked_up':
       case 'in_transit':
-        return AppTheme.accent;
+        return AppTheme.accentOnLight;
       case 'delivered':
         return AppTheme.primary;
       case 'delayed':
@@ -729,12 +837,14 @@ class _QuickAction extends StatelessWidget {
   final String label;
   final Color color;
   final VoidCallback onTap;
+  final bool showBadge;
 
   const _QuickAction({
     required this.icon,
     required this.label,
     required this.color,
     required this.onTap,
+    this.showBadge = false,
   });
 
   @override
@@ -743,14 +853,33 @@ class _QuickAction extends StatelessWidget {
       onTap: onTap,
       child: Column(
         children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: color.withAlpha(30),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(icon, color: color, size: 28),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: color.withAlpha(30),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(icon, color: color, size: 28),
+              ),
+              if (showBadge)
+                Positioned(
+                  top: -2,
+                  right: -2,
+                  child: Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: Colors.red,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 6),
           Text(
@@ -952,7 +1081,7 @@ class _ProfilePlaceholder extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8.0),
       child: Row(
         children: [
-          Icon(icon, color: AppTheme.accent, size: 20),
+          Icon(icon, color: AppTheme.accentOnLight, size: 20),
           const SizedBox(width: 12),
           Text(
             '$label: ',

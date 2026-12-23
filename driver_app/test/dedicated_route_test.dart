@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,10 +43,12 @@ class FakeDriverApiService extends DriverApiService {
     ];
   }
 
+  bool forceRouteDetailFailure = false;
+
   @override
   Future<Map<String, dynamic>> getRouteDetail(int routeId) async {
     getRouteDetailCalled = true;
-    if (routeId == 404) {
+    if (routeId == 404 || forceRouteDetailFailure) {
       throw Exception('Network Exception');
     }
     return {
@@ -125,9 +128,25 @@ class FakeDriverApiService extends DriverApiService {
     return {'status': 'picked_up'};
   }
 
+  File? lastDropoffPhotoFile;
+  File? lastDropoffSignatureFile;
+  int scanDropoffCallCount = 0;
+  bool rejectDropoffAsMissingProof = false;
+
   @override
-  Future<Map<String, dynamic>> scanDropoff(int routeId, {required String barcode, required double lat, required double lng, String? proofPhoto, String? signature}) async {
+  Future<Map<String, dynamic>> scanDropoff(int routeId, {required String barcode, required double lat, required double lng, File? photoFile, File? signatureFile}) async {
     scanDropoffCalled = true;
+    scanDropoffCallCount++;
+    lastDropoffPhotoFile = photoFile;
+    lastDropoffSignatureFile = signatureFile;
+    if (rejectDropoffAsMissingProof && photoFile == null) {
+      // Mirrors the real backend's 422 for a package that requires a photo.
+      throw ApiException(
+        422,
+        'A delivery photo is required for this package.',
+        requiresProof: 'photo',
+      );
+    }
     return {'status': 'delivered'};
   }
 
@@ -293,7 +312,11 @@ void main() {
 
       // Queue an offline pickup scan and an offline dropoff delivery
       await controller.recordLoadingScan(101, 'BAR-1001');
-      await controller.recordDeliveryDropoff(101, 'BAR-1002', proofPhoto: '/images/a.png', signature: 'Jane');
+      final photoFile = File('${Directory.systemTemp.path}/test_proof_photo.jpg')
+        ..writeAsBytesSync([1, 2, 3]);
+      final signatureFile = File('${Directory.systemTemp.path}/test_proof_signature.png')
+        ..writeAsBytesSync([4, 5, 6]);
+      await controller.recordDeliveryDropoff(101, 'BAR-1002', photoFile: photoFile, signatureFile: signatureFile);
 
       expect(controller.pendingActions.length, 2);
 
@@ -305,6 +328,165 @@ void main() {
       expect(controller.pendingActions.length, 0);
       expect(fakeApi.scanPickupCalled, true);
       expect(fakeApi.scanDropoffCalled, true);
+
+      // The queued drop-off carried the real proof files through to the
+      // replayed upload, not just the barcode/coordinates.
+      expect(fakeApi.lastDropoffPhotoFile, isNotNull);
+      expect(fakeApi.lastDropoffSignatureFile, isNotNull);
+
+      // And the uploaded files were cleaned up afterward, not left behind.
+      expect(photoFile.existsSync(), false);
+      expect(signatureFile.existsSync(), false);
+    });
+
+    test('a 4xx rejection is flagged needs_attention, not silently dropped', () async {
+      await controller.fetchRouteDetail(101);
+      controller.isOffline.value = true;
+      fakeApi.rejectDropoffAsMissingProof = true;
+
+      // Queued with no photo - the fake backend rejects this exactly like
+      // Release 8's real required-proof 422.
+      await controller.recordDeliveryDropoff(101, 'BAR-1002');
+      expect(controller.pendingActions.length, 1);
+
+      controller.isOffline.value = false;
+      await controller.syncOfflineActions();
+
+      // The old behaviour silently dropped this and the package looked
+      // synced even though it was never delivered. It must now survive,
+      // flagged, with the server's message attached.
+      expect(controller.pendingActions.length, 1);
+      expect(controller.needsAttentionCount, 1);
+      expect(controller.pendingActions.first['status'], 'needs_attention');
+      expect(
+        controller.pendingActions.first['last_error'],
+        'A delivery photo is required for this package.',
+      );
+    });
+
+    test('a needs_attention action is never auto-retried', () async {
+      await controller.fetchRouteDetail(101);
+      controller.isOffline.value = true;
+      fakeApi.rejectDropoffAsMissingProof = true;
+      await controller.recordDeliveryDropoff(101, 'BAR-1002');
+      controller.isOffline.value = false;
+
+      await controller.syncOfflineActions();
+      expect(fakeApi.scanDropoffCallCount, 1);
+
+      // A second sync pass must skip the flagged item entirely rather than
+      // hammering the server with a request that can only fail again.
+      await controller.syncOfflineActions();
+      expect(fakeApi.scanDropoffCallCount, 1);
+      expect(controller.needsAttentionCount, 1);
+    });
+
+    test('discarding a flagged dropoff removes it and reverts the local status', () async {
+      await controller.fetchRouteDetail(101);
+      controller.isOffline.value = true;
+      fakeApi.rejectDropoffAsMissingProof = true;
+      await controller.recordDeliveryDropoff(101, 'BAR-1002');
+      controller.isOffline.value = false;
+      await controller.syncOfflineActions();
+      expect(controller.needsAttentionCount, 1);
+
+      await controller.discardOfflineAction(controller.pendingActions.first);
+
+      expect(controller.pendingActions.length, 0);
+      final stop = controller.stops.firstWhere((s) => s.packages.any((p) => p.barcode == 'BAR-1002'));
+      final pkg = stop.packages.firstWhere((p) => p.barcode == 'BAR-1002');
+      // Not stuck looking "delivered" when it never actually was.
+      expect(pkg.status, 'arrived');
+    });
+
+    test('fix and retry with real proof clears a flagged dropoff', () async {
+      await controller.fetchRouteDetail(101);
+      controller.isOffline.value = true;
+      fakeApi.rejectDropoffAsMissingProof = true;
+      await controller.recordDeliveryDropoff(101, 'BAR-1002');
+      controller.isOffline.value = false;
+      await controller.syncOfflineActions();
+      expect(controller.needsAttentionCount, 1);
+
+      final photoFile = File('${Directory.systemTemp.path}/test_retry_photo.jpg')
+        ..writeAsBytesSync([9, 9, 9]);
+      final ok = await controller.retryDropoffWithNewProof(
+        controller.pendingActions.first,
+        photoFile: photoFile,
+      );
+
+      expect(ok, true);
+      expect(controller.pendingActions.length, 0);
+      expect(controller.needsAttentionCount, 0);
+      expect(photoFile.existsSync(), false);
+    });
+
+    test('the offline queue and a needs_attention flag both survive a simulated restart', () async {
+      await controller.fetchRouteDetail(101);
+      controller.isOffline.value = true;
+      fakeApi.rejectDropoffAsMissingProof = true;
+      await controller.recordDeliveryDropoff(101, 'BAR-1002');
+      controller.isOffline.value = false;
+      await controller.syncOfflineActions();
+      expect(controller.needsAttentionCount, 1);
+
+      // Simulate a cold restart: a brand-new controller instance that has to
+      // rebuild its queue purely from persisted SharedPreferences, nothing
+      // carried over in memory.
+      Get.delete<DedicatedRouteController>();
+      final restarted = Get.put(DedicatedRouteController());
+      await Future.delayed(const Duration(milliseconds: 10));
+
+      expect(restarted.pendingActions.length, 1);
+      expect(restarted.needsAttentionCount, 1);
+    });
+
+    test('a queued-but-unsynced dropoff does not revert to the stale cached status after a restart', () async {
+      // Populates dedicated_route_detail_cache_101 with the pre-action
+      // ('pending') status - the only state a restart has to fall back on.
+      await controller.fetchRouteDetail(101);
+      controller.isOffline.value = true;
+
+      final photoFile = File('${Directory.systemTemp.path}/test_restart_photo.jpg')
+        ..writeAsBytesSync([1]);
+      final signatureFile = File('${Directory.systemTemp.path}/test_restart_signature.png')
+        ..writeAsBytesSync([2]);
+      await controller.recordDeliveryDropoff(101, 'BAR-1002', photoFile: photoFile, signatureFile: signatureFile);
+      expect(controller.pendingActions.length, 1);
+
+      // Simulate a cold restart with the network still down: a brand-new
+      // controller instance, queue reloaded from SharedPreferences, and the
+      // route re-fetch falls back to the stale pre-action cache.
+      Get.delete<DedicatedRouteController>();
+      final restarted = Get.put(DedicatedRouteController());
+      await Future.delayed(const Duration(milliseconds: 10));
+      fakeApi.forceRouteDetailFailure = true;
+
+      await restarted.fetchRouteDetail(101);
+      expect(restarted.isOffline.value, true);
+
+      final stop = restarted.stops.firstWhere((s) => s.packages.any((p) => p.barcode == 'BAR-1002'));
+      final pkg = stop.packages.firstWhere((p) => p.barcode == 'BAR-1002');
+      // The old behaviour showed this package reverted to "pending" (the
+      // last confirmed server state) until sync caught up, even though the
+      // driver had already scanned it and the action was sitting queued.
+      expect(pkg.status, 'delivered');
+    });
+
+    test('a queued-but-unsynced route start/complete does not revert to the stale cached status after a restart', () async {
+      await controller.fetchRouteDetail(101); // caches route status 'planned'
+      controller.isOffline.value = true;
+      await controller.startActiveRoute(101);
+      expect(controller.pendingActions.length, 1);
+
+      Get.delete<DedicatedRouteController>();
+      final restarted = Get.put(DedicatedRouteController());
+      await Future.delayed(const Duration(milliseconds: 10));
+      fakeApi.forceRouteDetailFailure = true;
+
+      await restarted.fetchRouteDetail(101);
+      expect(restarted.isOffline.value, true);
+      expect(restarted.currentRoute.value!.status, 'started');
     });
   });
 }
